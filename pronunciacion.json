@@ -1,0 +1,24 @@
+{
+    "_keep": [
+        "NASA",
+        "ONU",
+        "OTAN"
+    ],
+    "*": {},
+    "es": {
+        "GitHub": "guit jab",
+        "backend": "bak end",
+        "frontend": "front end",
+        "Kubernetes": "kubernetis",
+        "macOS": "mac o ese",
+        "iOS": "ai o ese",
+        "JSON": "yeison",
+        "Wi-Fi": "guifi"
+    },
+    "en": {
+        "nginx": "engine x",
+        "kubectl": "cube control",
+        "macOS": "mac O S",
+        "iOS": "eye O S"
+    }
+}
