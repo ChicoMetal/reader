@@ -2,6 +2,7 @@
 import queue, threading, re, subprocess
 import numpy as np, sounddevice as sd, pysbd
 from kokoro import KPipeline
+from lingua import Language, LanguageDetectorBuilder
 
 LANGS = {
     # clave: (lang_code de Kokoro, idioma de pysbd, voz por defecto)
@@ -13,6 +14,14 @@ LANGS = {
 }
 
 _pipes, _segs = {}, {}
+_detector = LanguageDetectorBuilder.from_languages(
+    Language.SPANISH, Language.ENGLISH, Language.FRENCH,
+    Language.ITALIAN, Language.PORTUGUESE
+).build()
+_ISO = {
+    Language.SPANISH: 'es', Language.ENGLISH: 'en', Language.FRENCH: 'fr',
+    Language.ITALIAN: 'it', Language.PORTUGUESE: 'pt',
+}
 
 SR = 24000
 pipe = KPipeline(lang_code='e')          # 'e' = español
@@ -27,6 +36,10 @@ def get_engine(lang: str):
         _pipes[lang] = KPipeline(lang_code=kcode)
         _segs[lang] = pysbd.Segmenter(language=scode, clean=False)
     return _pipes[lang], _segs[lang], voice
+
+def detect(text: str, default: str = 'es') -> str:
+    lang = _detector.detect_language_of(text)
+    return _ISO.get(lang, default)
 
 def pause_for(sentence: str, end_of_paragraph: bool) -> float:
     if end_of_paragraph: return 0.7

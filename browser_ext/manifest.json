@@ -1,0 +1,31 @@
+// manifest.json
+{
+    "manifest_version": 3,
+    "name": "Local TTS Reader",
+    "version": "0.1",
+    "permissions": [
+        "contextMenus",
+        "activeTab",
+        "scripting"
+    ],
+    "host_permissions": [
+        "http://127.0.0.1:8765/*"
+    ],
+    "background": {
+        "service_worker": "background.js"
+    },
+    "commands": {
+        "read-selection": {
+            "suggested_key": {
+                "mac": "Alt+Shift+S"
+            },
+            "description": "Leer la selección en voz alta"
+        },
+        "toggle": {
+            "suggested_key": {
+                "mac": "Alt+Shift+P"
+            },
+            "description": "Pausar / reanudar"
+        }
+    }
+}
