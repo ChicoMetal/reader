@@ -11,6 +11,7 @@ class Player:
         self.playing = threading.Event(); self.playing.set()
         self.stream = sd.OutputStream(samplerate=SR, channels=1, dtype='float32')
         self.stream.start()
+        self.speed = 1.0
         threading.Thread(target=self._consume, daemon=True).start()
 
     def speak(self, text, lang, voice, speed):
@@ -47,9 +48,10 @@ class Player:
             v = voice if (voice and lang != 'auto') else default_voice
             sentences = seg.segment(p)
             for i, s in enumerate(sentences):
+                sp = speed if speed is not None else self.speed
                 if gen != self.gen: return
                 parts = [np.asarray(a).astype(np.float32)
-                         for _, _, a in pipe(s, voice=v, speed=speed)]
+                         for _, _, a in pipe(s, voice=v, speed=sp)]
                 if not parts: continue
                 gap = np.zeros(int(SR * pause_for(s, i == len(sentences) - 1)), dtype=np.float32)
                 if not self._put(gen, np.concatenate(parts + [gap])): return
@@ -68,7 +70,7 @@ player = Player()
 get_engine('es')                                  # precarga el modelo al arrancar
 
 @app.post("/read")
-async def read(request: Request, lang: str = "auto", voice: str | None = None, speed: float = 1.0):
+async def read(request: Request, lang: str = "auto", voice: str | None = None, speed: float | None = None):
     text = (await request.body()).decode("utf-8", "ignore").strip()
     if text:
         player.speak(text, lang, voice, speed)
@@ -81,3 +83,12 @@ def stop():
 @app.post("/toggle")
 def toggle():
     player.toggle(); return {"ok": True}
+
+@app.post("/speed")
+def set_speed(delta: float | None = None, value: float | None = None):
+    if value is not None:
+        player.speed = value
+    elif delta is not None:
+        player.speed += delta
+    player.speed = round(min(2.0, max(0.5, player.speed)), 2)
+    return {"speed": player.speed}

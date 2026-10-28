@@ -117,6 +117,19 @@ local function readSelection(query)
   end
 end
 
+local function changeSpeed(query)
+  hs.http.asyncPost(URL .. "/speed?" .. query, "",
+    { ["Content-Type"] = "text/plain; charset=utf-8" },
+    function(status, body)
+      if status == 200 then
+        local ok, data = pcall(hs.json.decode, body)
+        if ok and data then hs.alert.show(string.format("Velocidad: %.1fx", data.speed), 0.8) end
+      else
+        hs.alert.show("TTS: servidor no responde (" .. tostring(status) .. ")")
+      end
+    end)
+end
+
 -- ---------------------------------------------------------------
 -- Atajos
 -- ---------------------------------------------------------------
@@ -128,5 +141,9 @@ hs.hotkey.bind({ "ctrl", "alt" }, "d", function() readSelection("lang=es") end) 
 -- Control de reproducción
 hs.hotkey.bind({ "ctrl", "alt" }, "p", function() post("/toggle") end)                         -- pausar / reanudar
 hs.hotkey.bind({ "ctrl", "alt", "shift" }, "s", function() post("/stop") end)                  -- detener
+
+hs.hotkey.bind({ "ctrl", "alt" }, "up",   function() changeSpeed("delta=0.1") end)    -- más rápido
+hs.hotkey.bind({ "ctrl", "alt" }, "down", function() changeSpeed("delta=-0.1") end)   -- más lento
+hs.hotkey.bind({ "ctrl", "alt" }, "0",    function() changeSpeed("value=1.0") end)    -- velocidad normal
 
 hs.alert.show("TTS: config cargada")
