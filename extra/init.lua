@@ -134,7 +134,8 @@ end
 -- Atajos
 -- ---------------------------------------------------------------
 -- Leer selección
-hs.hotkey.bind({ "ctrl", "alt" }, "s", function() readSelection() end)                         -- idioma automático
+hs.hotkey.bind({ "ctrl", "alt" }, "s", function() readSelection() end)                         -- idioma automático (rápido)
+hs.hotkey.bind({ "ctrl", "alt" }, "l", function() readSelection("llm=true") end)               -- modo avanzado con LLM (Qwen: AWS, git, código)
 hs.hotkey.bind({ "ctrl", "alt" }, "e", function() readSelection("lang=en") end)                -- forzar inglés
 hs.hotkey.bind({ "ctrl", "alt" }, "d", function() readSelection("lang=es") end)  -- forzar español (voz em_alex)
 

@@ -16,6 +16,12 @@ from fastapi import FastAPI, Request
 from normalize import prepare, prepare_iter
 from reader import SR, get_engine
 
+try:
+    from llm_clean import prepare_iter_llm, clean_text, is_available as is_llm_available
+    HAS_LLM = True
+except ImportError:
+    HAS_LLM = False
+
 
 class Player:
     def __init__(self):
@@ -28,10 +34,10 @@ class Player:
         self.stream.start()
         threading.Thread(target=self._consume, daemon=True).start()
 
-    def speak(self, text, lang, voice, speed):
+    def speak(self, text, lang, voice, speed, use_llm: bool = False):
         self.stop()
         gen = self.gen
-        threading.Thread(target=self._produce, args=(gen, text, lang, voice, speed),
+        threading.Thread(target=self._produce, args=(gen, text, lang, voice, speed, use_llm),
                          daemon=True).start()
 
     def stop(self):
@@ -55,10 +61,15 @@ class Player:
                 pass
         return False
 
-    def _produce(self, gen, text, lang, voice, speed):
+    def _produce(self, gen, text, lang, voice, speed, use_llm: bool = False):
         try:
-            # prepare_iter es perezoso: el primer segmento sale sin procesar todo el texto
-            for seg in prepare_iter(text, lang):
+            # Si use_llm está activo y disponible, usamos prepare_iter_llm (con streaming y fallback)
+            segments = (
+                prepare_iter_llm(text, lang)
+                if (use_llm and HAS_LLM)
+                else prepare_iter(text, lang)
+            )
+            for seg in segments:
                 if gen != self.gen:
                     return
                 pipe, _, default_voice = get_engine(seg.lang)
@@ -96,11 +107,36 @@ prepare("Hola, esto es una prueba de calentamiento.")
 
 @app.post("/read")
 async def read(request: Request, lang: str = "auto", voice: str | None = None,
-               speed: float | None = None):
+               speed: float | None = None, llm: bool = False):
     text = (await request.body()).decode("utf-8", "ignore").strip()
     if text:
-        player.speak(text, lang, voice, speed)
-    return {"chars": len(text)}
+        player.speak(text, lang, voice, speed, use_llm=llm)
+    return {"chars": len(text), "llm": llm}
+
+
+@app.post("/read_llm")
+async def read_llm(request: Request, lang: str = "auto", voice: str | None = None,
+                   speed: float | None = None):
+    text = (await request.body()).decode("utf-8", "ignore").strip()
+    if text:
+        player.speak(text, lang, voice, speed, use_llm=True)
+    return {"chars": len(text), "llm": True}
+
+
+@app.post("/llm_clean")
+async def llm_clean_preview(request: Request, lang: str = "auto"):
+    """Devuelve el texto reescrito por el LLM sin reproducir audio."""
+    text = (await request.body()).decode("utf-8", "ignore").strip()
+    if not HAS_LLM:
+        return {"error": "Módulo llm_clean no disponible"}
+    return {"original": text, "cleaned": clean_text(text, lang)}
+
+
+@app.get("/llm_status")
+def llm_status():
+    """Comprueba si el servidor local de LLM está disponible."""
+    available = is_llm_available() if HAS_LLM else False
+    return {"available": available}
 
 
 @app.post("/stop")

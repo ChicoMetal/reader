@@ -88,6 +88,7 @@ if __name__ == '__main__':
     ap.add_argument('--voice')
     ap.add_argument('--speed', type=float, default=1.0)
     ap.add_argument('--selection', action='store_true')
+    ap.add_argument('--llm', action='store_true', help='Usar LLM local para adaptar términos técnicos y comandos')
     a = ap.parse_args()
 
     if a.selection:
@@ -96,5 +97,9 @@ if __name__ == '__main__':
         text = ' '.join(a.text)
     else:
         text = sys.stdin.read()
+
+    if a.llm:
+        from llm_clean import clean_text
+        text = clean_text(text, a.lang)
 
     read(text, a.lang, a.voice, a.speed)
