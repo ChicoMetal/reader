@@ -1,13 +1,19 @@
 # Guía del Lector TTS Local (Kokoro + Qwen LLM)
 
-## 1. Requisitos previos
-- Entorno virtual activado:
+## 1. Instalación y Requisitos
+- Crear y activar el entorno virtual e instalar dependencias:
   ```bash
+  python3 -m venv .venv
   source .venv/bin/activate
+  pip install -r requirements.txt
   ```
+- Dependencias de audio del sistema (si aplica):
+  - macOS: habitualmente no requiere extras gracias a los wheels de `sounddevice`. Si compilas desde fuente: `brew install portaudio`.
+  - Linux (Ubuntu/Debian): `sudo apt update && sudo apt install -y portaudio19-dev libasound2-plugins espeak-ng`
 - Servidor Ollama ejecutándose con el modelo `qwen3.5:4b`:
   ```bash
   ollama serve
+  ollama run qwen3.5:4b
   ```
   *(Verifica con `python llm_clean.py --check`)*
 

@@ -1,0 +1,24 @@
+# ==============================================================================
+# Dependencias para el lector TTS local (Kokoro + FastAPI + Ollama)
+# Instalar con: pip install -r requirements.txt
+# ==============================================================================
+
+# Síntesis de voz (TTS) y procesamiento de audio
+kokoro>=0.9.4
+sounddevice>=0.5.0
+soundfile>=0.12.0
+numpy>=1.26.0
+
+# Detección de idioma y normalización lingüística
+lingua-language-detector>=2.0.0
+pysbd>=0.3.4
+ftfy>=6.3.0
+num2words>=0.5.14
+
+# Servidor API REST / Daemon local
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+
+# Integración con LLM local (Ollama API)
+requests>=2.31.0
+
