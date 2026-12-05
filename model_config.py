@@ -48,7 +48,22 @@ def _validate(cfg: dict, source: str) -> None:
     if not isinstance(llm, dict) or not all(isinstance(llm.get(k), str) and llm[k] for k in ("url", "model")):
         raise ConfigError(f"{source}: 'llm' debe tener 'url' y 'model' (texto no vacío)")
 
-    langs = (cfg.get("tts") or {}).get("languages")
+    tts = cfg.get("tts") or {}
+    if tts.get("provider", "kokoro") not in ("kokoro", "elevenlabs"):
+        raise ConfigError(f"{source}: 'tts.provider' debe ser 'kokoro' o 'elevenlabs'")
+    el = tts.get("elevenlabs")
+    if el is not None:
+        voices = el.get("voices") if isinstance(el, dict) else None
+        entries = {k: v for k, v in (voices or {}).items() if not k.startswith("_")}
+        ok = (isinstance(el, dict) and isinstance(el.get("model_id"), str) and el["model_id"]
+              and entries and all(isinstance(v, dict) and (v.get("voice_id") or v.get("voice_name"))
+                                  for v in entries.values())
+              and isinstance(el.get("max_chars", 600), int) and el.get("max_chars", 600) > 0)
+        if not ok:
+            raise ConfigError(f"{source}: 'tts.elevenlabs' necesita 'model_id', 'max_chars' > 0 y "
+                              "'voices' con 'voice_id' o 'voice_name' por idioma")
+
+    langs = tts.get("languages")
     if not isinstance(langs, dict) or not langs:
         raise ConfigError(f"{source}: 'tts.languages' debe definir al menos un idioma")
     for code, entry in langs.items():

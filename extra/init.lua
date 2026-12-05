@@ -92,6 +92,12 @@ end
 -- Lectura de la selección
 -- `query` es opcional, p. ej. "lang=en" o "lang=es&voice=em_alex"
 -- ---------------------------------------------------------------
+-- Los navegadores devuelven selectedText() sin saltos de línea (título, números y
+-- párrafos pegados: "noticed1Redemptions"); Cmd+C sí conserva la estructura.
+local function looksFlattened(s)
+  return s ~= nil and #s > 120 and not s:find("\n")
+end
+
 local function readSelection(query)
   local path = "/read"
   if query and #query > 0 then path = path .. "?" .. query end
@@ -103,8 +109,13 @@ local function readSelection(query)
   local clean = stripInvisible(txt)
   dbg("AX selectedText:", txt and #txt or "nil", "| útil:", #clean)
 
-  if #clean > 0 then
+  if #clean > 0 and not looksFlattened(txt) then
     post(path, txt)
+  elseif #clean > 0 then
+    dbg("AX sin saltos de línea: copiando con Cmd+C para conservar la estructura")
+    copyFallback(function(t)
+      if t and #stripInvisible(t) > 0 then post(path, t) else post(path, txt) end
+    end)
   else
     copyFallback(function(t)
       dbg("fallback copy:", t and #t or "nil")
@@ -137,7 +148,8 @@ end
 hs.hotkey.bind({ "ctrl", "alt" }, "s", function() readSelection() end)                         -- idioma automático (rápido)
 hs.hotkey.bind({ "ctrl", "alt" }, "l", function() readSelection("llm=true") end)               -- modo avanzado con LLM (Qwen: AWS, git, código)
 hs.hotkey.bind({ "ctrl", "alt" }, "e", function() readSelection("lang=en") end)                -- forzar inglés
-hs.hotkey.bind({ "ctrl", "alt" }, "d", function() readSelection("lang=es") end)  -- forzar español (voz em_alex)
+hs.hotkey.bind({ "ctrl", "alt" }, "d", function() readSelection("lang=es") end)  -- forzar español (voz ef_dora, ver models.json)
+hs.hotkey.bind({ "ctrl", "alt" }, "x", function() readSelection("provider=elevenlabs") end)    -- prueba con ElevenLabs (gasta créditos; ver models.json)
 
 -- Control de reproducción
 hs.hotkey.bind({ "ctrl", "alt" }, "p", function() post("/toggle") end)                         -- pausar / reanudar

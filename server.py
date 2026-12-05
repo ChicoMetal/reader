@@ -4,6 +4,7 @@
 #
 # Requiere en la misma carpeta: reader.py (get_engine, SR), normalize.py y
 # pronunciacion.json.
+import os
 import queue
 import threading
 import traceback
@@ -13,8 +14,43 @@ import numpy as np
 import sounddevice as sd
 from fastapi import FastAPI, Request
 
+from elevenlabs_tts import ElevenLabs, ElevenLabsError
+from model_config import load_models
 from normalize import prepare, prepare_iter
 from reader import SR, get_engine
+
+PROVIDER = load_models()["tts"].get("provider", "kokoro")   # 'kokoro' | 'elevenlabs'
+
+# Log del texto que llega y de cómo queda tras la limpieza (READER_LOG_TEXT=0 lo desactiva).
+LOG_TEXT = os.getenv("READER_LOG_TEXT", "1") != "0"
+LAST_READ = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".cache", "last_read.txt")
+
+
+def log_input(text: str, **info) -> None:
+    """Muestra el texto EXACTO recibido (repr: \\n, \\r, \\xa0 visibles) y lo guarda para reproducirlo."""
+    if not LOG_TEXT:
+        return
+    lines = text.split("\n")
+    print(f"\n[read] {len(text)} caracteres, {len(lines)} líneas | "
+          f"\\n={text.count(chr(10))} \\r={text.count(chr(13))} nbsp={text.count(chr(160))} | "
+          + " ".join(f"{k}={v}" for k, v in info.items()))
+    for i, ln in enumerate(lines[:40], 1):
+        print(f"[read] {i:>2}: {ln[:160]!r}{' …' if len(ln) > 160 else ''}")
+    if len(lines) > 40:
+        print(f"[read] … {len(lines) - 40} líneas más")
+    os.makedirs(os.path.dirname(LAST_READ), exist_ok=True)
+    with open(LAST_READ, "w", encoding="utf-8", newline="") as f:     # newline="": conserva \r tal cual
+        f.write(text)
+    print(f"[read] texto guardado en {LAST_READ}  (reproducir: python normalize.py --lang auto < .cache/last_read.txt)")
+_eleven = None
+
+
+def get_eleven() -> ElevenLabs:
+    """Cliente ElevenLabs perezoso: Kokoro no necesita clave ni red."""
+    global _eleven
+    if _eleven is None:
+        _eleven = ElevenLabs()
+    return _eleven
 
 try:
     from llm_clean import prepare_iter_llm, clean_text, is_available as is_llm_available
@@ -34,10 +70,10 @@ class Player:
         self.stream.start()
         threading.Thread(target=self._consume, daemon=True).start()
 
-    def speak(self, text, lang, voice, speed, use_llm: bool = False):
+    def speak(self, text, lang, voice, speed, use_llm: bool = False, provider: str | None = None):
         self.stop()
         gen = self.gen
-        threading.Thread(target=self._produce, args=(gen, text, lang, voice, speed, use_llm),
+        threading.Thread(target=self._produce, args=(gen, text, lang, voice, speed, use_llm, provider),
                          daemon=True).start()
 
     def stop(self):
@@ -61,7 +97,9 @@ class Player:
                 pass
         return False
 
-    def _produce(self, gen, text, lang, voice, speed, use_llm: bool = False):
+    def _produce(self, gen, text, lang, voice, speed, use_llm: bool = False, provider: str | None = None):
+        use_eleven = (provider or PROVIDER) == "elevenlabs"
+        spent = 0                                  # caracteres facturados en esta lectura
         try:
             # Si use_llm está activo y disponible, usamos prepare_iter_llm (con streaming y fallback)
             segments = (
@@ -72,17 +110,27 @@ class Player:
             for seg in segments:
                 if gen != self.gen:
                     return
-                pipe, _, default_voice = get_engine(seg.lang)
-                v = voice if (voice and lang != "auto") else default_voice
+                if LOG_TEXT:
+                    print(f"[seg ] [{seg.lang}] pausa={seg.pause} vel={seg.speed} {seg.text[:120]!r}")
                 base = speed if speed is not None else self.speed
-                sp = round(min(2.0, max(0.5, base * seg.speed)), 2)
-                parts = [np.asarray(a).astype(np.float32)
-                         for _, _, a in pipe(seg.text, voice=v, speed=sp)]
+                if use_eleven:
+                    el = get_eleven()
+                    audio, billed = el.synth(seg.text, speed=base * seg.speed, budget=el.max_chars - spent, lang=seg.lang)
+                    spent += billed
+                    parts = [audio]
+                else:
+                    pipe, _, default_voice = get_engine(seg.lang)
+                    v = voice if (voice and lang != "auto") else default_voice
+                    sp = round(min(2.0, max(0.5, base * seg.speed)), 2)
+                    parts = [np.asarray(a).astype(np.float32)
+                             for _, _, a in pipe(seg.text, voice=v, speed=sp)]
                 if not parts:
                     continue
                 gap = np.zeros(int(SR * seg.pause), dtype=np.float32)
                 if not self._put(gen, np.concatenate(parts + [gap])):
                     return
+        except ElevenLabsError as e:
+            print(f"[elevenlabs] {e}")
         except Exception:
             traceback.print_exc()
 
@@ -107,18 +155,22 @@ prepare("Hola, esto es una prueba de calentamiento.")
 
 @app.post("/read")
 async def read(request: Request, lang: str = "auto", voice: str | None = None,
-               speed: float | None = None, llm: bool = False):
-    text = (await request.body()).decode("utf-8", "ignore").strip()
+               speed: float | None = None, llm: bool = False, provider: str | None = None):
+    raw = (await request.body()).decode("utf-8", "ignore")
+    text = raw.strip()
     if text:
-        player.speak(text, lang, voice, speed, use_llm=llm)
-    return {"chars": len(text), "llm": llm}
+        log_input(raw, lang=lang, llm=llm, provider=provider or PROVIDER)
+        player.speak(text, lang, voice, speed, use_llm=llm, provider=provider)
+    return {"chars": len(text), "llm": llm, "provider": provider or PROVIDER}
 
 
 @app.post("/read_llm")
 async def read_llm(request: Request, lang: str = "auto", voice: str | None = None,
                    speed: float | None = None):
-    text = (await request.body()).decode("utf-8", "ignore").strip()
+    raw = (await request.body()).decode("utf-8", "ignore")
+    text = raw.strip()
     if text:
+        log_input(raw, lang=lang, llm=True, provider=PROVIDER)
         player.speak(text, lang, voice, speed, use_llm=True)
     return {"chars": len(text), "llm": True}
 

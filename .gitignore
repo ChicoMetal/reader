@@ -2,3 +2,9 @@ prueba.txt
 .venv
 __pycache__
 models.local.json
+.cache/
+
+# Credenciales (nunca versionar)
+.env
+.env.*
+!.env.example
