@@ -1,3 +1,4 @@
 prueba.txt
 .venv
 __pycache__
+models.local.json

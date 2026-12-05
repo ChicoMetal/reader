@@ -1,0 +1,12 @@
+{
+    "llm": {
+        "url": "http://127.0.0.1:11434",
+        "model": "qwen3.5:4b"
+    },
+    "tts": {
+        "languages": {
+            "es": { "voice": "em_alex" },
+            "en": { "voice": "am_adam" }
+        }
+    }
+}

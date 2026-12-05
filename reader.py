@@ -3,29 +3,26 @@ import queue, threading, re, subprocess
 import numpy as np, sounddevice as sd, pysbd
 from kokoro import KPipeline
 from lingua import Language, LanguageDetectorBuilder
+from model_config import ConfigError, load_models
 
+# Idiomas, voces y modelos de detección: se definen en models.json, no aquí.
+_TTS = load_models()["tts"]["languages"]
 LANGS = {
     # clave: (lang_code de Kokoro, idioma de pysbd, voz por defecto)
-    'es': ('e', 'es', 'ef_dora'),
-    'en': ('a', 'en', 'af_heart'),
-    'fr': ('f', 'fr', 'ff_siwis'),
-    'it': ('i', 'it', 'if_sara'),
-    'pt': ('p', 'en', 'pf_dora'),   # pysbd no tiene pt; 'en' sirve como aproximación
+    code: (c["kokoro_lang"], c["segmenter"], c["voice"]) for code, c in _TTS.items()
 }
+
+def _lingua(name: str) -> Language:
+    lang = getattr(Language, name, None)
+    if not isinstance(lang, Language):
+        raise ConfigError(f"models.json: detector '{name}' no es un idioma de lingua (ej. SPANISH)")
+    return lang
 
 _pipes, _segs = {}, {}
-_detector = LanguageDetectorBuilder.from_languages(
-    Language.SPANISH, Language.ENGLISH, Language.FRENCH,
-    Language.ITALIAN, Language.PORTUGUESE
-).build()
-_ISO = {
-    Language.SPANISH: 'es', Language.ENGLISH: 'en', Language.FRENCH: 'fr',
-    Language.ITALIAN: 'it', Language.PORTUGUESE: 'pt',
-}
+_ISO = {_lingua(c["detector"]): code for code, c in _TTS.items()}
+_detector = LanguageDetectorBuilder.from_languages(*_ISO).build()
 
 SR = 24000
-pipe = KPipeline(lang_code='e')          # 'e' = español
-seg = pysbd.Segmenter(language='es', clean=False)
 
 audio_q: queue.Queue = queue.Queue(maxsize=3)   # prefetch de 3 oraciones
 stop_flag = threading.Event()

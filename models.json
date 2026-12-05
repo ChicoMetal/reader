@@ -1,0 +1,16 @@
+{
+    "_help": "Modelos usados por el lector. Reinicia el servidor tras editar. LLM: nombre exacto en 'ollama list'. TTS: kokoro_lang = código de idioma de Kokoro, voice = voz por defecto, detector = nombre de idioma de lingua (SPANISH, ENGLISH...), segmenter = idioma de pysbd. Valores por defecto compartidos (en git): para cambios solo de esta máquina crea models.local.json (ignorado por git) con únicamente las claves a cambiar. Prioridad: variables LLM_MODEL / OLLAMA_MODEL y OLLAMA_URL / OLLAMA_HOST > models.local.json > este archivo.",
+    "llm": {
+        "url": "http://127.0.0.1:11434",
+        "model": "qwen3.6:35b-a3b"
+    },
+    "tts": {
+        "languages": {
+            "es": { "kokoro_lang": "e", "voice": "ef_dora",  "detector": "SPANISH",    "segmenter": "es" },
+            "en": { "kokoro_lang": "a", "voice": "af_heart", "detector": "ENGLISH",    "segmenter": "en" },
+            "fr": { "kokoro_lang": "f", "voice": "ff_siwis", "detector": "FRENCH",     "segmenter": "fr" },
+            "it": { "kokoro_lang": "i", "voice": "if_sara",  "detector": "ITALIAN",    "segmenter": "it" },
+            "pt": { "kokoro_lang": "p", "voice": "pf_dora",  "detector": "PORTUGUESE", "segmenter": "en" }
+        }
+    }
+}

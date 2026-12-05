@@ -23,11 +23,13 @@ from typing import Iterator, Optional
 
 import requests
 
+from model_config import load_models
 from normalize import Segment, _detect_base, prepare_iter
 
-# Configuración por defecto (personalizable con variables de entorno)
-OLLAMA_URL = os.getenv("OLLAMA_URL", os.getenv("OLLAMA_HOST", "http://127.0.0.1:11434"))
-MODEL_NAME = os.getenv("LLM_MODEL", os.getenv("OLLAMA_MODEL", "qwen3.5:4b"))
+# Modelo y URL de Ollama: se definen en models.json; las variables de entorno tienen prioridad.
+_LLM = load_models()["llm"]
+OLLAMA_URL = os.getenv("OLLAMA_URL", os.getenv("OLLAMA_HOST", _LLM["url"]))
+MODEL_NAME = os.getenv("LLM_MODEL", os.getenv("OLLAMA_MODEL", _LLM["model"]))
 DEFAULT_TIMEOUT = 25  # segundos
 
 # ----------------------------------------------------------------------------
