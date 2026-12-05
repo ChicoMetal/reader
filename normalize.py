@@ -263,6 +263,8 @@ def _spell_acronyms(s: str, lang: str) -> str:
         w = m.group(0)
         if w in keep or w in STOP or re.fullmatch(r"[IVX]+", w):
             return w
+        if len(w) == 5 and sum(c in "AEIOU" for c in w) >= 2:
+            return w    # palabra pronunciable en mayúsculas (FLOOR, LINUX): no se deletrea
         if lang == "es":
             return " ".join(LETTERS_ES[c] for c in w)
         return " ".join(w)
@@ -525,6 +527,8 @@ def _prepass(t: str, lang: str) -> str:
 # Unidades (párrafos, títulos, viñetas)
 # ----------------------------------------------------------------------------
 BULLET = re.compile(r"^\s*(?:[-*•·▪‣●○–—]|\d{1,3}[.)]|[a-zA-Z][.)])\s+")
+# Línea que es solo un número ("1", "2.", "(3)"): numeración de lista copiada de una web
+MARKER = re.compile(r"^\(?(\d{1,3})[.)]?$")
 
 
 def _heading_like(line: str) -> bool:
@@ -550,6 +554,37 @@ def _join(cur: str, nxt: str) -> str:
     return cur + " " + nxt
 
 
+# Lista pegada sin saltos de línea (copiar de una web con AX): "...noticed1Redemptions ... agree.2The gap"
+_GLUED_NUM = re.compile(r"(?<=[a-z.!?\"”)])(\d{1,2})(?=[A-Z][a-z])")
+
+
+def _restore_list_breaks(text: str) -> str:
+    """Si el texto no tiene ningún salto de línea, reconstruye la numeración 1, 2, 3...
+    pegada entre palabras. Conservador: solo números consecutivos desde 1, y el 1 debe
+    ir tras un título corto (2-12 palabras, sin puntuación de frase)."""
+    if "\n" in text:
+        return text
+    found, expected = [], 1
+    for m in _GLUED_NUM.finditer(text):
+        if int(m.group(1)) != expected:
+            continue
+        if expected == 1:
+            head = text[:m.start()]
+            if not 2 <= len(head.split()) <= 12 or re.search(r"[.!?:]\s", head):
+                continue
+        found.append(m)
+        expected += 1
+    # un único "1" solo se acepta tras un título de 3+ palabras (evita "iPhone1Pro")
+    if not found or (len(found) == 1 and len(text[:found[0].start()].split()) < 3):
+        return text
+    out, last = [], 0
+    for m in found:
+        out.append(text[last:m.start()] + "\n" + m.group(1) + "\n")
+        last = m.end()
+    out.append(text[last:])
+    return "".join(out)
+
+
 def _units(text: str) -> Iterator[tuple[str, str, bool]]:
     for p in re.split(r"\n\s*\n", text):
         if not p.strip():
@@ -561,12 +596,27 @@ def _units(text: str) -> Iterator[tuple[str, str, bool]]:
             if cur:
                 items.append(("heading" if _heading_like(cur) else "para", cur))
 
+        lines = []
         for raw in p.split("\n"):
             ln = raw.strip()
             if not ln or re.fullmatch(r"[-*_=~|:\s]{3,}", ln):
                 continue
             if ln.count("|") >= 2:
                 ln = re.sub(r"\s*\|\s*", ", ", ln.strip("| ")).strip(", ")
+            lines.append(ln)
+
+        for idx, ln in enumerate(lines):
+            # Número solo en su línea y seguido de texto (no de continuación en minúscula):
+            # marcador de lista. Nunca se une a la línea anterior ni a la siguiente.
+            m = MARKER.match(ln)
+            if m and idx + 1 < len(lines) and not lines[idx + 1][:1].islower():
+                if cur and not items and cur[-1] not in ".!?…:;":
+                    items.append(("heading", cur))      # título (aunque sea largo) antes de la lista
+                else:
+                    flush(cur)
+                cur = None
+                items.append(("marker", m.group(1)))
+                continue
             m = re.match(r"#{1,6}\s+(.*)", ln)
             if m:
                 flush(cur); cur = None
@@ -587,7 +637,7 @@ def _units(text: str) -> Iterator[tuple[str, str, bool]]:
         flush(cur)
         for i, (k, t) in enumerate(items):
             if t.strip():
-                yield k, t, i == len(items) - 1
+                yield k, t, i == len(items) - 1 or items[i + 1][0] == "marker"
 
 
 # ----------------------------------------------------------------------------
@@ -659,6 +709,7 @@ def _unit_segments(kind: str, text: str, para_end: bool, ctx: _Ctx) -> list[Segm
             seg.speed = 0.95
     if segs:
         segs[-1].pause = (0.9 if kind == "heading"
+                          else 0.35 if kind == "marker"
                           else 0.7 if para_end
                           else 0.5)
     return segs
@@ -669,7 +720,7 @@ def prepare_iter(text: str, lang: str = "auto", default: str = "es") -> Iterator
     forced = None if lang in (None, "", "auto") else lang
     if forced and forced not in CFG:
         forced = default
-    text = _clean(text)
+    text = _restore_list_breaks(_clean(text))
     ctx = _Ctx(forced, forced or _detect_base(text, default))
     for kind, t, para_end in _units(text):
         yield from _unit_segments(kind, t, para_end, ctx)
