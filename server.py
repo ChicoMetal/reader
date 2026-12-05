@@ -15,6 +15,7 @@ import sounddevice as sd
 from fastapi import FastAPI, Request
 
 from elevenlabs_tts import ElevenLabs, ElevenLabsError
+from html_text import html_to_text
 from model_config import load_models
 from normalize import prepare, prepare_iter
 from reader import SR, get_engine
@@ -162,6 +163,29 @@ async def read(request: Request, lang: str = "auto", voice: str | None = None,
         log_input(raw, lang=lang, llm=llm, provider=provider or PROVIDER)
         player.speak(text, lang, voice, speed, use_llm=llm, provider=provider)
     return {"chars": len(text), "llm": llm, "provider": provider or PROVIDER}
+
+
+MAX_HTML = 2_000_000                           # caracteres; más se recorta (el parser tolera HTML cortado)
+LAST_HTML = os.path.join(os.path.dirname(LAST_READ), "last_read.html")
+
+
+@app.post("/read_html")
+async def read_html(request: Request, lang: str = "auto", voice: str | None = None,
+                    speed: float | None = None, llm: bool = False, provider: str | None = None):
+    """Como /read, pero el cuerpo es el HTML del portapapeles: se convierte conservando la estructura."""
+    html = (await request.body()).decode("utf-8", "ignore")[:MAX_HTML]
+    text = html_to_text(html)
+    if LOG_TEXT:
+        os.makedirs(os.path.dirname(LAST_HTML), exist_ok=True)
+        with open(LAST_HTML, "w", encoding="utf-8") as f:
+            f.write(html)
+        print(f"\n[html] {len(html)} caracteres de HTML -> {len(text)} de texto "
+              f"(HTML guardado en {LAST_HTML})")
+        print(f"[html] inicio: {html[:300]!r}")
+    if text:
+        log_input(text, lang=lang, llm=llm, provider=provider or PROVIDER, fuente="html")
+        player.speak(text, lang, voice, speed, use_llm=llm, provider=provider)
+    return {"chars": len(text), "html_chars": len(html), "llm": llm, "provider": provider or PROVIDER}
 
 
 @app.post("/read_llm")

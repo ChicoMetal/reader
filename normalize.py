@@ -585,10 +585,21 @@ def _restore_list_breaks(text: str) -> str:
     return "".join(out)
 
 
-def _units(text: str) -> Iterator[tuple[str, str, bool]]:
-    for p in re.split(r"\n\s*\n", text):
-        if not p.strip():
+def _block_lines(p: str) -> list[str]:
+    lines = []
+    for raw in p.split("\n"):
+        ln = raw.strip()
+        if not ln or re.fullmatch(r"[-*_=~|:\s]{3,}", ln):
             continue
+        if ln.count("|") >= 2:
+            ln = re.sub(r"\s*\|\s*", ", ", ln.strip("| ")).strip(", ")
+        lines.append(ln)
+    return lines
+
+
+def _units(text: str) -> Iterator[tuple[str, str, bool]]:
+    blocks = [ls for ls in map(_block_lines, re.split(r"\n\s*\n", text)) if ls]
+    for bi, lines in enumerate(blocks):
         items: list[tuple[str, str]] = []
         cur = None
 
@@ -596,20 +607,15 @@ def _units(text: str) -> Iterator[tuple[str, str, bool]]:
             if cur:
                 items.append(("heading" if _heading_like(cur) else "para", cur))
 
-        lines = []
-        for raw in p.split("\n"):
-            ln = raw.strip()
-            if not ln or re.fullmatch(r"[-*_=~|:\s]{3,}", ln):
-                continue
-            if ln.count("|") >= 2:
-                ln = re.sub(r"\s*\|\s*", ", ", ln.strip("| ")).strip(", ")
-            lines.append(ln)
-
         for idx, ln in enumerate(lines):
+            # Siguiente línea: la del mismo bloque o la primera del bloque siguiente
+            # (el HTML separa con línea en blanco el número y su párrafo).
+            nxt = (lines[idx + 1] if idx + 1 < len(lines)
+                   else blocks[bi + 1][0] if bi + 1 < len(blocks) else None)
             # Número solo en su línea y seguido de texto (no de continuación en minúscula):
             # marcador de lista. Nunca se une a la línea anterior ni a la siguiente.
             m = MARKER.match(ln)
-            if m and idx + 1 < len(lines) and not lines[idx + 1][:1].islower():
+            if m and nxt is not None and not nxt[:1].islower():
                 if cur and not items and cur[-1] not in ".!?…:;":
                     items.append(("heading", cur))      # título (aunque sea largo) antes de la lista
                 else:

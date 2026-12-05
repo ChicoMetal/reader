@@ -50,9 +50,17 @@ Kokoro sigue siendo el motor por defecto. ElevenLabs (modelo Flash v2.5) se acti
 - `Ctrl + Alt + L`: **Lectura avanzada con LLM (Qwen3.5)**. Ideal para código, comandos (`git add`, `docker`, `npm`), acrónimos en inglés (`AWS`, `JSON`, `API`, `SQL`, `CI/CD`) y términos técnicos.
 - `Ctrl + Alt + E`: Forzar lectura en inglés.
 - `Ctrl + Alt + D`: Forzar lectura en español.
+- `Ctrl + Alt + H`: **Activar/desactivar el formato HTML** (ver abajo). Muestra «Formato HTML: ACTIVADO/desactivado» y se recuerda entre reinicios (por defecto, desactivado).
 - `Ctrl + Alt + P`: Pausar / reanudar lectura.
 - `Ctrl + Alt + Shift + S`: Detener lectura.
 - `Ctrl + Alt + Up / Down / 0`: Ajustar velocidad (más rápido / más lento / 1.0x).
+
+### Formato HTML (estructura de la web)
+Con el modo activado (`Ctrl + Alt + H`), el atajo de lectura copia la selección con Cmd+C y envía a `POST /read_html` el **HTML del portapapeles** (si lo hay; si no, el texto normal). El servidor lo convierte (`html_text.py`): `<h1>..<h6>` → título, `<ol>/<ul>` → lista, `<div>/<br>` → salto de línea, `<pre>` → bloque de código; omite script, style y elementos ocultos. Así títulos, números y párrafos conservan su pausa. Ventajas y límites:
+- Solo se usa si el navegador pone HTML en el portapapeles (Chrome, Safari y la mayoría lo hacen); el portapapeles anterior se restaura **solo como texto plano**.
+- Por seguridad se recortan HTML de más de 2 MB (Hammerspoon ni los envía si pasan de 1,5 MB).
+- El registro del servidor muestra `[html]` (tamaño e inicio del HTML) y `[read]`/`[seg ]`; el HTML original queda en `.cache/last_read.html`.
+- Tras editar `extra/init.lua`: `cp extra/init.lua ~/.hammerspoon/init.lua` y recarga Hammerspoon.
 
 ## 4. Uso por Terminal / CLI
 

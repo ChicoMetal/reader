@@ -37,6 +37,30 @@ local function stripInvisible(s)
   return s
 end
 
+-- ---------------------------------------------------------------
+-- Formato HTML (opcional). Ctrl+Alt+H lo activa/desactiva y se recuerda entre reinicios.
+-- Activado: se copia con Cmd+C y se envía el HTML del portapapeles a /read_html para
+-- conservar la estructura de la web (títulos, listas, párrafos). Sin HTML: texto normal.
+-- ---------------------------------------------------------------
+local HTML_KEY = "reader.htmlMode"
+local htmlMode = hs.settings.get(HTML_KEY) == true
+
+local function readClipboardHTML()
+  local ok, html = pcall(hs.pasteboard.readDataForUTI, "public.html")
+  if not (ok and html and #html > 0) then
+    ok, html = pcall(hs.pasteboard.readDataForUTI, nil, "public.html")
+  end
+  if ok and html and #html > 0 and #html <= 1500000 then return html end
+  dbg("sin HTML en el portapapeles (o demasiado grande)")
+  return nil
+end
+
+local function toggleHtmlMode()
+  htmlMode = not htmlMode
+  hs.settings.set(HTML_KEY, htmlMode)
+  hs.alert.show("Formato HTML: " .. (htmlMode and "ACTIVADO" or "desactivado"), 1.2)
+end
+
 -- Algunas apps solo exponen su árbol de accesibilidad si detectan
 -- "tecnología asistiva".
 local function wakeAX()
@@ -72,9 +96,10 @@ local function copyFallback(cb)
     local function poll(left)
       if hs.pasteboard.changeCount() ~= count then
         local txt = hs.pasteboard.getContents()
-        dbg("portapapeles cambió, chars:", txt and #txt)
+        local html = htmlMode and readClipboardHTML() or nil   -- antes de restaurar el portapapeles
+        dbg("portapapeles cambió, chars:", txt and #txt, "| html:", html and #html or "no")
         if old then hs.pasteboard.setContents(old) end
-        cb(txt)
+        cb(txt, html)
       elseif left > 0 then
         hs.timer.doAfter(0.05, function() poll(left - 1) end)
       else
@@ -99,28 +124,42 @@ local function looksFlattened(s)
 end
 
 local function readSelection(query)
-  local path = "/read"
-  if query and #query > 0 then path = path .. "?" .. query end
+  local suffix = (query and #query > 0) and ("?" .. query) or ""
+  -- html presente => /read_html (el servidor lo convierte); si no, texto plano en /read
+  local function send(txt, html)
+    if html then post("/read_html" .. suffix, html) else post("/read" .. suffix, txt) end
+  end
 
-  dbg(">>> readSelection", path)
+  dbg(">>> readSelection", suffix, "| modo HTML:", htmlMode)
   wakeAX()
   local el = hs.uielement.focusedElement()
   local txt = el and el:selectedText()
   local clean = stripInvisible(txt)
   dbg("AX selectedText:", txt and #txt or "nil", "| útil:", #clean)
 
-  if #clean > 0 and not looksFlattened(txt) then
-    post(path, txt)
+  if htmlMode then
+    -- Siempre se copia: el HTML solo está en el portapapeles, no en el árbol de accesibilidad
+    copyFallback(function(t, html)
+      if html or (t and #stripInvisible(t) > 0) then
+        send(t, html)
+      elseif #clean > 0 then
+        send(txt)
+      else
+        hs.alert.show("Sin selección")
+      end
+    end)
+  elseif #clean > 0 and not looksFlattened(txt) then
+    send(txt)
   elseif #clean > 0 then
     dbg("AX sin saltos de línea: copiando con Cmd+C para conservar la estructura")
     copyFallback(function(t)
-      if t and #stripInvisible(t) > 0 then post(path, t) else post(path, txt) end
+      if t and #stripInvisible(t) > 0 then send(t) else send(txt) end
     end)
   else
     copyFallback(function(t)
       dbg("fallback copy:", t and #t or "nil")
       if t and #stripInvisible(t) > 0 then
-        post(path, t)
+        send(t)
       else
         hs.alert.show("Sin selección")
       end
@@ -151,6 +190,8 @@ hs.hotkey.bind({ "ctrl", "alt" }, "e", function() readSelection("lang=en") end) 
 hs.hotkey.bind({ "ctrl", "alt" }, "d", function() readSelection("lang=es") end)  -- forzar español (voz ef_dora, ver models.json)
 hs.hotkey.bind({ "ctrl", "alt" }, "x", function() readSelection("provider=elevenlabs") end)    -- prueba con ElevenLabs (gasta créditos; ver models.json)
 
+hs.hotkey.bind({ "ctrl", "alt" }, "h", toggleHtmlMode)                                          -- activar/desactivar formato HTML
+
 -- Control de reproducción
 hs.hotkey.bind({ "ctrl", "alt" }, "p", function() post("/toggle") end)                         -- pausar / reanudar
 hs.hotkey.bind({ "ctrl", "alt", "shift" }, "s", function() post("/stop") end)                  -- detener
@@ -159,4 +200,4 @@ hs.hotkey.bind({ "ctrl", "alt" }, "up",   function() changeSpeed("delta=0.1") en
 hs.hotkey.bind({ "ctrl", "alt" }, "down", function() changeSpeed("delta=-0.1") end)   -- más lento
 hs.hotkey.bind({ "ctrl", "alt" }, "0",    function() changeSpeed("value=1.0") end)    -- velocidad normal
 
-hs.alert.show("TTS: config cargada")
+hs.alert.show("TTS: config cargada (HTML: " .. (htmlMode and "ON" or "off") .. ")")
